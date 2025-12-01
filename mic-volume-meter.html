@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>麦克风音量检测器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            max-width: 400px;
+            width: 100%;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            text-align: center;
+            color: #667eea;
+            margin-bottom: 30px;
+            font-size: 24px;
+        }
+
+        .status {
+            text-align: center;
+            padding: 15px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .status.active {
+            background: #d4edda;
+            color: #155724;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+
+        /* 音量条容器 */
+        .volume-meter {
+            margin: 30px 0;
+            text-align: center;
+        }
+
+        .volume-label {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #667eea;
+        }
+
+        /* 音量显示数值 */
+        .volume-value {
+            font-size: 48px;
+            font-weight: bold;
+            color: #667eea;
+            margin: 20px 0;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .volume-unit {
+            font-size: 18px;
+            color: #999;
+            margin-left: 5px;
+        }
+
+        /* 垂直音量条 */
+        .volume-bar-container {
+            width: 60px;
+            height: 300px;
+            background: #e0e0e0;
+            border-radius: 30px;
+            margin: 20px auto;
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.2);
+        }
+
+        .volume-bar {
+            width: 100%;
+            background: linear-gradient(to top, #4CAF50, #8BC34A, #FFEB3B, #FF9800, #F44336);
+            position: absolute;
+            bottom: 0;
+            transition: height 0.05s ease-out;
+            border-radius: 0 0 30px 30px;
+        }
+
+        /* 刻度线 */
+        .volume-bar-container::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: repeating-linear-gradient(
+                to top,
+                transparent,
+                transparent 28px,
+                rgba(255, 255, 255, 0.3) 28px,
+                rgba(255, 255, 255, 0.3) 30px
+            );
+            pointer-events: none;
+        }
+
+        /* 增益控制 */
+        .gain-control {
+            margin: 30px 0;
+        }
+
+        .gain-label {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #667eea;
+        }
+
+        .gain-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #764ba2;
+        }
+
+        /* 滑块样式 */
+        input[type="range"] {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 5px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            background: #667eea;
+            cursor: pointer;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            background: #667eea;
+            cursor: pointer;
+            border-radius: 50%;
+            border: none;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        /* 按钮 */
+        button {
+            width: 100%;
+            padding: 15px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-top: 10px;
+        }
+
+        .start-btn {
+            background: #667eea;
+            color: white;
+        }
+
+        .start-btn:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .start-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .stop-btn {
+            background: #F44336;
+            color: white;
+            display: none;
+        }
+
+        .stop-btn:hover {
+            background: #d32f2f;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(244, 67, 54, 0.4);
+        }
+
+        /* 信息提示 */
+        .info {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 10px;
+            font-size: 12px;
+            color: #1976d2;
+            line-height: 1.6;
+        }
+
+        /* 分贝级别指示 */
+        .db-indicator {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #999;
+            padding: 0 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 麦克风音量检测器</h1>
+
+        <div class="status" id="status">点击开始按钮以请求麦克风权限</div>
+
+        <div class="volume-meter">
+            <div class="volume-label">当前音量</div>
+            <div class="volume-value">
+                <span id="volumeDisplay">0</span>
+                <span class="volume-unit">dB</span>
+            </div>
+
+            <!-- 垂直音量条 -->
+            <div class="volume-bar-container">
+                <div class="volume-bar" id="volumeBar"></div>
+            </div>
+
+            <div class="db-indicator">
+                <span>静音</span>
+                <span>中等</span>
+                <span>最大</span>
+            </div>
+        </div>
+
+        <!-- 增益控制滑块 -->
+        <div class="gain-control">
+            <div class="gain-label">
+                <span>音量增益</span>
+                <span class="gain-value"><span id="gainDisplay">1.0</span>x</span>
+            </div>
+            <input type="range" id="gainSlider" min="0" max="5" step="0.1" value="1.0">
+            <div style="display: flex; justify-content: space-between; font-size: 12px; color: #999; margin-top: 5px;">
+                <span>0x</span>
+                <span>2.5x</span>
+                <span>5x</span>
+            </div>
+        </div>
+
+        <!-- 控制按钮 -->
+        <button class="start-btn" id="startBtn">开始检测</button>
+        <button class="stop-btn" id="stopBtn">停止检测</button>
+
+        <div class="info">
+            💡 <strong>使用说明：</strong><br>
+            1. 点击"开始检测"并允许麦克风权限<br>
+            2. 对着麦克风说话，观察音量变化<br>
+            3. 调整增益滑块可以放大/衰减音量<br>
+            4. 音量条会实时显示声音强度
+        </div>
+    </div>
+
+    <script>
+        // 全局变量
+        let audioContext = null;
+        let mediaStream = null;
+        let analyser = null;
+        let gainNode = null;
+        let microphone = null;
+        let animationId = null;
+
+        // DOM 元素
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const status = document.getElementById('status');
+        const volumeDisplay = document.getElementById('volumeDisplay');
+        const volumeBar = document.getElementById('volumeBar');
+        const gainSlider = document.getElementById('gainSlider');
+        const gainDisplay = document.getElementById('gainDisplay');
+
+        /**
+         * 开始麦克风检测
+         */
+        async function startMicrophone() {
+            try {
+                // 更新状态
+                updateStatus('正在请求麦克风权限...', 'active');
+
+                // 创建音频上下文
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+                // 请求麦克风权限
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false,  // 禁用回声消除以获得原始音量
+                        noiseSuppression: false,  // 禁用噪音抑制
+                        autoGainControl: false    // 禁用自动增益控制
+                    }
+                });
+
+                // 创建音频节点
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 2048;  // FFT 大小，影响频率分辨率
+                analyser.smoothingTimeConstant = 0.3;  // 平滑系数
+
+                gainNode = audioContext.createGain();
+                gainNode.gain.value = parseFloat(gainSlider.value);
+
+                microphone = audioContext.createMediaStreamSource(mediaStream);
+
+                // 连接音频节点：麦克风 -> 增益 -> 分析器
+                microphone.connect(gainNode);
+                gainNode.connect(analyser);
+                // 注意：不连接到 destination，避免反馈
+
+                // 更新 UI
+                updateStatus('✅ 麦克风已激活，正在监听...', 'active');
+                startBtn.style.display = 'none';
+                stopBtn.style.display = 'block';
+
+                // 开始音量检测循环
+                detectVolume();
+
+            } catch (error) {
+                console.error('麦克风访问失败:', error);
+                let errorMsg = '❌ 无法访问麦克风';
+
+                if (error.name === 'NotAllowedError') {
+                    errorMsg = '❌ 麦克风权限被拒绝，请在设置中允许访问';
+                } else if (error.name === 'NotFoundError') {
+                    errorMsg = '❌ 未找到麦克风设备';
+                } else if (error.name === 'NotReadableError') {
+                    errorMsg = '❌ 麦克风被其他应用占用';
+                }
+
+                updateStatus(errorMsg, 'error');
+            }
+        }
+
+        /**
+         * 停止麦克风检测
+         */
+        function stopMicrophone() {
+            // 停止动画循环
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+
+            // 停止媒体流
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+
+            // 关闭音频上下文
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+
+            // 重置变量
+            analyser = null;
+            gainNode = null;
+            microphone = null;
+
+            // 重置 UI
+            volumeDisplay.textContent = '0';
+            volumeBar.style.height = '0%';
+            updateStatus('已停止检测', '');
+            startBtn.style.display = 'block';
+            stopBtn.style.display = 'none';
+        }
+
+        /**
+         * 实时检测音量
+         */
+        function detectVolume() {
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+
+            function update() {
+                // 获取时域数据（波形数据）
+                analyser.getByteTimeDomainData(dataArray);
+
+                // 计算 RMS（均方根）音量
+                let sum = 0;
+                for (let i = 0; i < bufferLength; i++) {
+                    const normalized = (dataArray[i] - 128) / 128;  // 归一化到 -1 到 1
+                    sum += normalized * normalized;
+                }
+                const rms = Math.sqrt(sum / bufferLength);
+
+                // 转换为分贝 (dB)
+                // 参考值：0 dB = 最大音量，-∞ dB = 静音
+                let db = 20 * Math.log10(rms);
+
+                // 限制分贝范围 (-60 到 0 dB)
+                if (db < -60) db = -60;
+                if (db > 0) db = 0;
+
+                // 显示分贝值（取绝对值，0 表示静音，60 表示最大）
+                const displayDb = Math.round(Math.abs(db));
+                volumeDisplay.textContent = displayDb;
+
+                // 计算音量条高度（0-100%）
+                const percentage = ((db + 60) / 60) * 100;
+                volumeBar.style.height = percentage + '%';
+
+                // 根据音量改变颜色
+                if (displayDb < 20) {
+                    volumeBar.style.background = 'linear-gradient(to top, #4CAF50, #8BC34A)';
+                } else if (displayDb < 40) {
+                    volumeBar.style.background = 'linear-gradient(to top, #8BC34A, #FFEB3B)';
+                } else if (displayDb < 50) {
+                    volumeBar.style.background = 'linear-gradient(to top, #FFEB3B, #FF9800)';
+                } else {
+                    volumeBar.style.background = 'linear-gradient(to top, #FF9800, #F44336)';
+                }
+
+                // 继续下一帧
+                animationId = requestAnimationFrame(update);
+            }
+
+            update();
+        }
+
+        /**
+         * 更新状态显示
+         */
+        function updateStatus(message, className) {
+            status.textContent = message;
+            status.className = 'status ' + className;
+        }
+
+        /**
+         * 更新增益值
+         */
+        gainSlider.addEventListener('input', (e) => {
+            const value = parseFloat(e.target.value);
+            gainDisplay.textContent = value.toFixed(1);
+
+            if (gainNode) {
+                // 平滑地改变增益，避免爆音
+                gainNode.gain.setTargetAtTime(value, audioContext.currentTime, 0.01);
+            }
+        });
+
+        /**
+         * 按钮事件监听
+         */
+        startBtn.addEventListener('click', startMicrophone);
+        stopBtn.addEventListener('click', stopMicrophone);
+
+        /**
+         * 页面卸载时清理资源
+         */
+        window.addEventListener('beforeunload', () => {
+            stopMicrophone();
+        });
+
+        // iOS Safari 需要用户交互才能创建 AudioContext
+        // 在按钮点击时创建，避免 autoplay 策略限制
+    </script>
+</body>
+</html>
